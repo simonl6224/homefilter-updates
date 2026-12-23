@@ -1,0 +1,50 @@
+name: Test
+# Installs a test version of HomeFilter on clean Windows computers, breaks it on purpose, and checks that it repairs itself.
+on: { push: { branches: [tests] } }
+concurrency: { group: test, cancel-in-progress: true }
+permissions: { contents: read, statuses: write }
+jobs:
+  windows:
+    strategy: { fail-fast: false, matrix: { include: [ { os: windows-11-arm, how: fresh }, { os: windows-11-arm, how: update }, { os: windows-latest, how: fresh } ] } }   # a real Windows 11, and one with a common Intel/AMD processor
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install it, break it, repair it, remove it
+        shell: powershell
+        env: { REPORT: '${{ github.token }}' }
+        run: |
+          $ErrorActionPreference = 'Continue'
+          # in its own process with a time limit, so a test that gets stuck still shows how far it came
+          mkdir out | Out-Null
+          $p = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File tests\windows\run.ps1 -Programs `"$pwd\bin`" -How ${{ matrix.how }}" -RedirectStandardOutput out\log.txt -RedirectStandardError out\err.txt -PassThru -NoNewWindow
+          $null = $p.Handle
+          $done = $p.WaitForExit(12 * 60 * 1000)
+          # whatever state the test left behind: note it, then give this computer its normal network back, or GitHub never hears the result
+          $net = ipconfig /all; $svc = Get-Service HomeFilter* | Out-String; $route = Get-NetAdapter | Out-String
+          Get-Service HomeFilterGuard, HomeFilter -ErrorAction SilentlyContinue | Stop-Service -Force -ErrorAction SilentlyContinue
+          Get-Process HomeFilterGuard, HomeFilter -ErrorAction SilentlyContinue | Stop-Process -Force
+          Get-NetAdapter | Set-DnsClientServerAddress -ResetServerAddresses; Clear-DnsClientCache
+          $b = @{ state = 'success'; context = "test $($env:PROCESSOR_ARCHITECTURE) ${{ matrix.how }} end"; description = "finished=$done code=$($p.ExitCode) last: $(Get-Content out\log.txt -Tail 1)" } | ConvertTo-Json
+          try { $null = Invoke-RestMethod "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/statuses/$($env:GITHUB_SHA)" -Method Post -Body $b -Headers @{ Authorization = "Bearer $($env:REPORT)" } -TimeoutSec 20 } catch { "$_" }
+          Get-Content out\log.txt; Get-Content out\err.txt | Select-Object -First 60
+          if (-not $done) { 'STUCK: stopped after 12 minutes'; $net; $svc; $route; Get-Content "$env:ProgramData\HomeFilter\*.log" -Tail 60; Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle; exit 1 }
+          exit $p.ExitCode
+  window:
+    strategy: { fail-fast: false, matrix: { from: [fresh, update] } }
+    runs-on: windows-latest   # on windows-11-arm, Windows' own first-time screen covers the window
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Click through the setup window
+        shell: powershell
+        run: |
+          tests\windows\window.ps1 -Programs "$pwd\bin" -From ${{ matrix.from }}
+  updates:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update by itself
+        shell: powershell
+        run: tests\windows\update.ps1 -Programs "$pwd\bin"
