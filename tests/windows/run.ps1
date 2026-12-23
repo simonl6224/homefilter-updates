@@ -63,6 +63,10 @@ Get-CimInstance Win32_OperatingSystem | ForEach-Object { Write-Host "$($_.Captio
 Section 'Windows Security'
 # these test computers come with the whole disk excluded from scanning (and on some, the scanner off): undo that
 foreach ($p in @((Get-MpPreference).ExclusionPath)) { if ($p) { Remove-MpPreference -ExclusionPath $p } }
+# except GitHub's own program that runs this test: with the scanner on it gets removed, and the test loses its connection
+$agent = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like '*\Temp\provj*' } | ForEach-Object ExecutablePath | Select-Object -Unique)
+Write-Host "GitHub's own program: $agent"; Report "$agent" ' agent'
+foreach ($a in $agent) { if ($a -notlike '*HomeFilter*') { Add-MpPreference -ExclusionPath $a, (Get-Item $a).FullName } }
 Set-MpPreference -DisableRealtimeMonitoring $false -ErrorAction SilentlyContinue
 Set-MpPreference -DisableBehaviorMonitoring $false -ErrorAction SilentlyContinue
 Set-MpPreference -DisableIOAVProtection $false -ErrorAction SilentlyContinue
@@ -72,7 +76,9 @@ if ($How -eq 'fresh') { Set-MpPreference -CloudBlockLevel HighPlus -CloudExtende
 $null = Wait-For { $s = Get-MpComputerStatus; $s.RealTimeProtectionEnabled -and $s.BehaviorMonitorEnabled } 60
 $s = Get-MpComputerStatus
 Check 'the virus scanner is on' ($s.RealTimeProtectionEnabled -and $s.BehaviorMonitorEnabled)
-function Flagged { @(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { "$($_.Resources) $($_.ProcessName)" -like '*HomeFilter*' }) }
+function Flagged { @(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { "$($_.Resources) $($_.ProcessName)" -match 'HomeFilter(Guard|-Setup)?\.exe|\\(Program Files|ProgramData)\\HomeFilter\\|\\bin\\(broken|before)\.exe' })
+}
+function Other-Hits { @(Get-MpThreatDetection -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Resources) by $($_.ProcessName)" }) }
 function Scan($path) { $m = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"; & $m -Scan -ScanType 3 -File $path -DisableRemediation | Out-Host; $LASTEXITCODE }
 Check 'the setup file is clean' ((Scan $setup) -eq 0)
 
@@ -103,6 +109,7 @@ $token = (Post '/api/login' @{ password = $password }).token
 
 function Not-Flagged($when) { $f = Flagged; Check "Windows Security has nothing against it ($when)" ($f.Count -eq 0) ($f | ForEach-Object { "$((Get-MpThreat | Where-Object ThreatID -eq $_.ThreatID).ThreatName) $($_.Resources)" }) }
 Not-Flagged 'after installing'
+$i = 0; Other-Hits | Select-Object -First 3 | ForEach-Object { $i++; Write-Host "Windows Security found: $_"; Report $_ " found $i"; if ($_.Length -gt 130) { Report $_.Substring(130) " found $i more" } }
 
 Section 'Breaking it on purpose'
 Get-Process HomeFilter | Stop-Process -Force

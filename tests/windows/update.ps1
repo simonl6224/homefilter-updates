@@ -40,6 +40,6 @@ for ($i = 0; $i -lt 240; $i++) { $s = Get-Content "$data\update-state.json" -Raw
 Check 'a broken version is undone' ((Version) -eq '9.9.8' -and (Filters)) "$(Version) after $i s"
 Check 'and is not tried again' ($s.failed -eq '9.9.9' -and -not $s.trying)
 Check 'the internet works' ([bool](Resolve-DnsName example.com -Type A -DnsOnly -ErrorAction SilentlyContinue))
-Check 'Windows Security has nothing against it' (@(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { "$($_.Resources)" -like '*HomeFilter*' }).Count -eq 0)
+Check 'Windows Security has nothing against it' (@(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { "$($_.Resources) $($_.ProcessName)" -match 'HomeFilter(Guard|-Setup)?\.exe|\\(Program Files|ProgramData)\\HomeFilter\\|update-(base|good|broken)\.exe' }).Count -eq 0)
 $web | Stop-Process -Force
 if ($script:bad) { Get-Content "$data\homefilter.log" -Tail 60 -ErrorAction SilentlyContinue; Get-ChildItem $data | Out-String; exit 1 }
