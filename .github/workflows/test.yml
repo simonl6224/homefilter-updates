@@ -1,7 +1,7 @@
 name: Test
 # Installs a test version of HomeFilter on clean Windows computers, breaks it on purpose, and checks that it repairs itself.
 on: { push: { branches: [tests] } }
-concurrency: { group: test, cancel-in-progress: true }
+concurrency: { group: "test-${{ github.sha }}", cancel-in-progress: true }   # a test that lost its connection must not hold up the next one
 permissions: { contents: read, statuses: write }
 jobs:
   windows:
