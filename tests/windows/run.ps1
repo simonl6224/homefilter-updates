@@ -11,14 +11,14 @@ $script:bad = 0; $script:count = 0; $lines = @()
 
 # says on GitHub which part it is at, while it runs: if this computer loses its connection, that shows where.
 # Only once per part: GitHub ignores them when there are many.
-function Report($text) {
+function Report($text, $part = '') {
     if (-not $env:REPORT) { return }
-    $b = @{ state = 'success'; context = "test $($env:PROCESSOR_ARCHITECTURE) $How"; description = $text.Substring(0, [math]::Min(130, $text.Length)) } | ConvertTo-Json
+    $b = @{ state = 'success'; context = "test $($env:PROCESSOR_ARCHITECTURE) $How$part"; description = $text.Substring(0, [math]::Min(130, $text.Length)) } | ConvertTo-Json
     try { $null = Invoke-RestMethod "https://api.github.com/repos/$($env:GITHUB_REPOSITORY)/statuses/$($env:GITHUB_SHA)" -Method Post -Body $b -Headers @{ Authorization = "Bearer $($env:REPORT)" } -TimeoutSec 8 } catch { }
 }
 function Check([string]$name, $ok, $extra = '') {
     $script:count++
-    if ($ok) { $line = "PASS  $name" } else { $script:bad++; $line = "FAIL  $name   $extra" }
+    if ($ok) { $line = "PASS  $name" } else { $script:bad++; $line = "FAIL  $name   $extra"; if ($script:bad -le 12) { Report "$name $extra" " problem $($script:bad)" } }
     if ($ok -and $extra) { $line += "   ($extra)" }
     Write-Host "$(Get-Date -Format HH:mm:ss)  $line"; $script:lines += $line
 }
