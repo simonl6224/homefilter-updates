@@ -205,7 +205,7 @@ Check 'Edge opens websites once its picture filter answers' ($site -like '*Examp
 
 Section 'Rules of version 2.7'
 foreach ($h in @('www.google.com', 'forcesafesearch.google.com'), @('www.bing.com', 'strict.bing.com'), @('duckduckgo.com', 'safe.duckduckgo.com'), @('search.brave.com', 'safesearch.brave.com'), @('www.ecosia.org', 'strict-safe-search.ecosia.org'), @('pixabay.com', 'safesearch.pixabay.com'), @('yandex.com', 'familysearch.yandex.ru'), @('www.youtube.com', 'restrictmoderate.youtube.com')) {
-    $got = Find $h[0]; $want = @(Resolve-DnsName $h[1] -Type A -Server 1.1.1.1 -DnsOnly -ErrorAction SilentlyContinue | Where-Object IPAddress | ForEach-Object IPAddress)
+    $got = Find $h[0]; $want = @(Find $h[1]) + @(Resolve-DnsName $h[1] -Type A -Server 1.1.1.1 -DnsOnly -ErrorAction SilentlyContinue | Where-Object IPAddress | ForEach-Object IPAddress)   # these differ by place: ask the network's own DNS too
     $same = @($got | ForEach-Object { ($_ -split '\.')[0..1] -join '.' } | Where-Object { $_ -in @($want | ForEach-Object { ($_ -split '\.')[0..1] -join '.' }) })
     Check "$($h[0]) goes to its filtered address" ($got.Count -gt 0 -and $want.Count -gt 0 -and $same.Count -gt 0) "$got | $want"
 }
