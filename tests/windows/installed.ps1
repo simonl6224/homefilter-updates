@@ -21,7 +21,9 @@ $from = "$env:TEMP\hf-from"; New-Item -ItemType Directory -Force $from | Out-Nul
 $setup = "$from\HomeFilter-Setup.exe"; Copy-Item $File $setup
 # the mark a browser puts on a download
 Set-Content -Path $setup -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://raw.githubusercontent.com/simonl6224/homefilter-updates/main/HomeFilter-Setup.exe"
-$p = Start-Process $setup -ArgumentList '--install --quiet' -PassThru; $null = $p.WaitForExit(240000)
+# (started directly: otherwise Windows asks "do you want to run this file?", and nobody is here to click Run)
+$info = New-Object Diagnostics.ProcessStartInfo $setup, '--install --quiet'; $info.UseShellExecute = $false
+$p = [Diagnostics.Process]::Start($info); $null = $p.WaitForExit(240000)
 $exe = "$env:ProgramFiles\HomeFilter\HomeFilter.exe"
 Report "code $($p.ExitCode), marked: $([bool](Get-Item $exe -Stream Zone.Identifier -ErrorAction SilentlyContinue))" 'installed'
 function Hits { @(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { "$($_.Resources)" -match 'HomeFilter' }) }
