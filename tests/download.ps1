@@ -1,6 +1,6 @@
 # Downloads the setup file the way a browser does it (with the internet mark, and handed to Windows Security the way
 # Chrome and Edge do) with today's virus definitions and the normal settings of a home computer. Says exactly what is flagged.
-param([string]$Url, [string]$Work = "$env:TEMP\hf-download")
+param([string]$Url, [string]$Also = '', [string]$Work = "$env:TEMP\hf-download")
 $ErrorActionPreference = 'Continue'; $script:bad = 0
 function Report($text, $name) {
     Write-Host "$name : $text"
@@ -13,7 +13,8 @@ foreach ($a in @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePat
 Set-MpPreference -DisableRealtimeMonitoring $false; Set-MpPreference -DisableIOAVProtection $false; Set-MpPreference -DisableBehaviorMonitoring $false; Set-MpPreference -DisableScriptScanning $false; Set-MpPreference -DisableArchiveScanning $false
 Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples -DisableBlockAtFirstSeen $false
 $was = (Get-MpComputerStatus).AntivirusSignatureVersion
-Update-MpSignature -ErrorAction SilentlyContinue; Start-Sleep 5
+Update-MpSignature -ErrorAction SilentlyContinue
+for ($i = 0; $i -lt 24 -and -not (Get-MpComputerStatus).IoavProtectionEnabled; $i++) { Start-Sleep 5 }
 $s = Get-MpComputerStatus; Report "$was -> $($s.AntivirusSignatureVersion) engine $($s.AMEngineVersion) realtime $($s.RealTimeProtectionEnabled) ioav $($s.IoavProtectionEnabled)" 'definitions'
 & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ValidateMapsConnection | Out-Host; Report "exit code $LASTEXITCODE (0 = works)" 'cloud check'
 
@@ -33,7 +34,8 @@ public static class Browser {
 # one download; what Windows Security says about it
 function Try-It($name, $file, [byte[]]$bytes) {
     $dir = "$Work\$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory -Force $dir | Out-Null; $path = "$dir\$file"
-    $from = Get-Date
+    # first a plain copy without the internet mark, scanned by itself, as the installation test did
+    $plain = 'blocked'; try { [IO.File]::WriteAllBytes("$dir\plain-$file", $bytes); & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$dir\plain-$file" -DisableRemediation | Out-Host; $plain = $LASTEXITCODE } catch { }
     try { [IO.File]::WriteAllBytes($path, $bytes); $code = '0x{0:X8}' -f [Browser]::Save($path, $Url) } catch { $code = $_.Exception.GetBaseException().Message }
     Start-Sleep 12
     & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File $path -DisableRemediation | Out-Host; $scan = $LASTEXITCODE
@@ -42,12 +44,13 @@ function Try-It($name, $file, [byte[]]$bytes) {
     $parts = @($hits | ForEach-Object { $_.Resources } | ForEach-Object { $_ -replace '^.*->', '' } | Select-Object -Unique) -join ' ; '
     $flagged = $hits.Count -gt 0 -or $scan -eq 2 -or $code -ne '0x00000000'
     if ($flagged) { $script:bad++ }
-    Report "$(if ($flagged) { 'FLAGGED' } else { 'clean' }) save=$code scan=$scan $names | $parts" $name
+    Report "$(if ($flagged) { 'FLAGGED' } else { 'clean' }) plain=$plain save=$code scan=$scan $names | $parts" $name
 }
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
 $exe = (New-Object Net.WebClient).DownloadData($Url)
 Report ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($exe)) -replace '-').ToLower() 'file'
 Try-It 'setup' 'HomeFilter-Setup.exe' $exe
+if ($Also) { Try-It 'other version' 'HomeFilter-other.exe' ((New-Object Net.WebClient).DownloadData($Also)) }
 # the parts inside it, each by itself
 Add-Type -AssemblyName System.IO.Compression
 $asm = [Reflection.Assembly]::Load($exe)

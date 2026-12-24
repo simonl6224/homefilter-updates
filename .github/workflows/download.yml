@@ -11,4 +11,4 @@ jobs:
       - uses: actions/checkout@v4
       - shell: powershell
         env: { REPORT: '${{ github.token }}' }
-        run: tests\download.ps1 -Url https://raw.githubusercontent.com/simonl6224/homefilter-updates/main/HomeFilter-Setup.exe
+        run: tests\download.ps1 -Url https://raw.githubusercontent.com/simonl6224/homefilter-updates/main/HomeFilter-Setup.exe -Also https://raw.githubusercontent.com/simonl6224/homefilter-updates/tests/bin/before.exe
