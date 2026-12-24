@@ -1,0 +1,11 @@
+name: mail
+on: { push: { branches: [mail-test] } }
+permissions: { contents: read }
+jobs:
+  mail:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: .\mail.ps1
