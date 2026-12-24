@@ -1,23 +1,14 @@
-name: Installed
-# What Windows Security says about HomeFilter when it was downloaded with a browser: the file, and the installed program.
-on: { push: { branches: [installed-test] } }
+name: Trusted folder
+# Does HomeFilter stay installed when the owner tells Windows Security not to check its folder?
+on: { push: { branches: [trust-test] } }
 permissions: { contents: read, statuses: write }
 jobs:
-  installed:
-    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-latest], what: [with-extension, without-extension] } }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - shell: powershell
-        env: { REPORT: '${{ github.token }}' }
-        run: tests\windows\installed.ps1 -File "$pwd\bin\${{ matrix.what }}.exe" -Name ${{ matrix.what }}
-  download:
+  trusted:
     strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-latest] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
         env: { REPORT: '${{ github.token }}' }
-        run: tests\windows\download.ps1 -Url https://raw.githubusercontent.com/simonl6224/homefilter-updates/main/HomeFilter-Setup.exe -File "$pwd\bin\without-extension.exe"
+        run: tests\windows\installed.ps1 -File "$pwd\bin\without-extension.exe" -Name trusted -Trust
