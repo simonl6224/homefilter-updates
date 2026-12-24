@@ -3,7 +3,7 @@ on: { push: { branches: [mail-test] } }
 permissions: { contents: read }
 jobs:
   mail:
-    strategy: { fail-fast: false, matrix: { os: [windows-latest, windows-2022, windows-11-arm] } }
+    strategy: { fail-fast: false, matrix: { os: [windows-latest] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 6
     steps:

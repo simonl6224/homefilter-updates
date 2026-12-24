@@ -27,7 +27,12 @@ class P { static void Main(string[] a) { if (a.Length > 0) ServicePointManager.S
   catch (Exception e) { for (; e != null; e = e.InnerException) Console.WriteLine(e.GetType().Name + ": " + e.Message); } } }
 '@
 Set-Content "$w\s.exe.config" '<configuration><startup><supportedRuntime version="v4.0" sku=".NETFramework,Version=v4.8"/></startup><system.diagnostics><trace autoflush="true"/><sources><source name="System.Net" maxdatasize="600"><listeners><add name="f"/></listeners></source><source name="System.Net.Sockets" maxdatasize="600"><listeners><add name="f"/></listeners></source></sources><switches><add name="System.Net" value="Verbose"/><add name="System.Net.Sockets" value="Verbose"/></switches><sharedListeners><add name="f" type="System.Diagnostics.TextWriterTraceListener" initializeData="net.log"/></sharedListeners></system.diagnostics></configuration>'
-foreach ($h in 'smtp.gmail.com') {}
 Write-Host "`n=== as it is"; & "$w\s.exe"
-foreach ($i in 1..3) { Write-Host "`n=== TLS 1.2, try $i"; & "$w\s.exe" 12; Start-Sleep 2 }
-Get-CimInstance Win32_OperatingSystem | ForEach-Object { Write-Host "$($_.Caption) $($_.Version)" }
+Get-Content "$w\net.log" | Where-Object { $_ -match 'Smtp|Auth|Module|Exception|Error|Decrypt|Encrypt|returned|closed' -and $_ -notmatch '[0-9A-F]{8} : ' } | Select-Object -Last 60
+# the same words, by hand, and then going on after the wrong password
+$c = [Net.Sockets.TcpClient]::new('smtp.gmail.com', 465); $c.ReceiveTimeout = 15000; $s = [Net.Security.SslStream]::new($c.GetStream()); $s.AuthenticateAsClient('smtp.gmail.com')
+$say = { param($line) $b = [Text.Encoding]::ASCII.GetBytes("$line`r`n"); $s.Write($b, 0, $b.Length); $s.Flush() }
+$hear = { $all = ''; do { $l = ''; while (($x = $s.ReadByte()) -ge 0 -and $x -ne 10) { if ($x -ne 13) { $l += [char]$x } }; if ($x -lt 0) { return "$all [closed]" }; $all += "$l / " } while ($l.Length -gt 3 -and $l[3] -eq '-'); $all }
+$x64 = { param($t) [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes($t)) }
+Write-Host "`n=== going on after a wrong password"; & $hear
+foreach ($line in 'EHLO test', "AUTH login $(& $x64 'hf@gmail.com')", (& $x64 'abcdabcdabcdabcd'), 'MAIL FROM:<hf@gmail.com>') { & $say $line; Write-Host "$(($line -split ' ')[0..1]) -> $(& $hear)" }
