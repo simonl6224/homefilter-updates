@@ -15,7 +15,8 @@ Set-MpPreference -DisableRealtimeMonitoring $false; Set-MpPreference -DisableIOA
 Set-MpPreference -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples -DisableBlockAtFirstSeen $false
 $was = (Get-MpComputerStatus).AntivirusSignatureVersion
 Update-MpSignature -ErrorAction SilentlyContinue
-for ($i = 0; $i -lt 24 -and -not (Get-MpComputerStatus).IoavProtectionEnabled; $i++) { Start-Sleep 5 }
+function Ready { try { (Get-MpComputerStatus -ErrorAction Stop).IoavProtectionEnabled } catch { $false } }     # (it restarts after new definitions)
+for ($i = 0; $i -lt 48 -and -not (Ready); $i++) { Start-Sleep 5 }
 $s = Get-MpComputerStatus; Report "$was -> $($s.AntivirusSignatureVersion) engine $($s.AMEngineVersion) realtime $($s.RealTimeProtectionEnabled) ioav $($s.IoavProtectionEnabled)" 'definitions'
 & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -ValidateMapsConnection | Out-Host; Report "exit code $LASTEXITCODE (0 = works)" 'cloud check'
 
