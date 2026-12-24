@@ -1,0 +1,14 @@
+name: Download
+# Downloads the public setup file on clean Windows computers and notes what Windows Security says about it.
+on: { push: { branches: [download-test] } }
+permissions: { contents: read, statuses: write }
+jobs:
+  download:
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        env: { REPORT: '${{ github.token }}' }
+        run: tests\download.ps1 -Url https://raw.githubusercontent.com/simonl6224/homefilter-updates/main/HomeFilter-Setup.exe
