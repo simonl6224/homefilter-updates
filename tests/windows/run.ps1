@@ -214,6 +214,17 @@ foreach ($h in @('www.google.com', 'forcesafesearch.google.com'), @('www.bing.co
 }
 Check 'filtered search opens safely' ((Invoke-WebRequest 'https://duckduckgo.com/' -UseBasicParsing -TimeoutSec 20).StatusCode -eq 200)
 Check 'a search website without safe search is blocked' (Blocks 'search.yahoo.com')
+# the real mail servers of Google, with an address that can't exist: only the sign-in is refused
+$mail = "$env:TEMP\hf-mail.ps1"; Copy-Item $exe "$env:TEMP\hf-mail.exe" -Force
+Set-Content $mail @'
+$t = [Reflection.Assembly]::LoadFrom("$env:TEMP\hf-mail.exe").GetType('HomeFilter.EmailApprovals')
+"IMAP: " + $t.GetMethod('Test').Invoke($null, @('hf@gmail.com', 'abcdabcdabcdabcd'))
+try { $t.GetMethod('Send', [Reflection.BindingFlags]'NonPublic,Static').Invoke($null, @('hf@gmail.com', 'abcdabcdabcdabcd', 'test', 'test', $null, $null)); 'SMTP: sent' }
+catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException }; "SMTP: $($e.Message)" }
+'@
+$said = (powershell.exe -NoProfile -ExecutionPolicy Bypass -File $mail) -join ' '
+Check "it reaches Gmail's inbox, and Google asks for the right password" ($said -like "*IMAP: Gmail didn't accept the password*") $said
+Check 'it reaches the server that sends email' ($said -match 'SMTP: .*(5\.7\.|[Aa]uthenticat|not accepted)') $said
 $t443 = $null; try { $t443 = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 443); $t443.Start() } catch { }
 Check 'another program can use 127.0.0.1:443' ($null -ne $t443 -and $t443.Server.IsBound); if ($t443) { $t443.Stop() }
 $ff = "$env:ProgramFiles\Mozilla Firefox"
