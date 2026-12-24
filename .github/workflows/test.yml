@@ -58,6 +58,16 @@ jobs:
         shell: powershell
         env: { REPORT: '${{ github.token }}' }
         run: tests\windows\download.ps1 -Url https://raw.githubusercontent.com/${{ github.repository }}/main/HomeFilter-Setup.exe -File "$pwd\bin\HomeFilter-Setup.exe"
+  installed:
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install it from a downloaded file, and see if Windows Security leaves it alone
+        shell: powershell
+        env: { REPORT: '${{ github.token }}' }
+        run: tests\windows\installed.ps1 -File "$pwd\bin\HomeFilter-Setup.exe"
   edge:
     runs-on: windows-latest
     timeout-minutes: 25
@@ -66,3 +76,11 @@ jobs:
       - name: Edge closes when its picture filter disappears
         shell: powershell
         run: tests\windows\edge.ps1 -Programs "$pwd\bin"
+  chrome:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chrome gets the picture filter from the store by itself
+        shell: powershell
+        run: tests\windows\chrome.ps1 -Programs "$pwd\bin"
