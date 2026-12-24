@@ -224,7 +224,8 @@ catch { $e = $_.Exception; while ($e.InnerException) { $e = $e.InnerException };
 '@
 $said = (powershell.exe -NoProfile -ExecutionPolicy Bypass -File $mail) -join ' '
 Check "it reaches Gmail's inbox, and Google asks for the right password" ($said -like "*IMAP: Gmail didn't accept the password*") $said
-Check 'it reaches the server that sends email' ($said -match 'SMTP: .*(5\.7\.|[Aa]uthenticat|not accepted)') $said
+# (after a wrong password Google hangs up, and Windows only says that)
+Check 'it reaches the server that sends email' ($said -match 'SMTP: .*(5\.7\.|[Aa]uthenticat|not accepted|connectionclosed)') $said
 $t443 = $null; try { $t443 = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 443); $t443.Start() } catch { }
 Check 'another program can use 127.0.0.1:443' ($null -ne $t443 -and $t443.Server.IsBound); if ($t443) { $t443.Stop() }
 $ff = "$env:ProgramFiles\Mozilla Firefox"
