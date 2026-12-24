@@ -169,7 +169,10 @@ Check 'the setup says so' ($r.Result.warning -like '*went back*') $r.Result.warn
 
 Section 'The program is removed, as Windows Security did this morning'
 Stop-Service HomeFilterGuard -Force; Get-Process HomeFilter | Stop-Process -Force; Start-Sleep 1; Get-Process HomeFilter -ErrorAction SilentlyContinue | Stop-Process -Force
-Remove-Item $exe -Force; Start-Service HomeFilterGuard
+# Windows starts the service again by itself, and a running program can't be deleted: try until it's really gone
+$gone = Wait-For { Get-Process HomeFilter -ErrorAction SilentlyContinue | Stop-Process -Force; Remove-Item $exe -Force -ErrorAction SilentlyContinue; -not (Test-Path $exe) } 20
+Start-Service HomeFilterGuard
+Check 'the program is really gone' ($null -ne $gone) "after $gone s"
 $on = Wait-For { Online } 120
 Check 'the internet works' ($null -ne $on -and $on -le 20) "after $on s"
 Check 'the family filter is used' ((Get-DnsClientServerAddress -InterfaceIndex $nic -AddressFamily IPv4).ServerAddresses -contains '1.1.1.3')
