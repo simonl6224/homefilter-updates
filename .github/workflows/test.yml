@@ -48,3 +48,13 @@ jobs:
       - name: Update by itself
         shell: powershell
         run: tests\windows\update.ps1 -Programs "$pwd\bin"
+  download:
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download it like a browser does, and ask Windows Security
+        shell: powershell
+        env: { REPORT: '${{ github.token }}' }
+        run: tests\windows\download.ps1 -Url https://raw.githubusercontent.com/${{ github.repository }}/main/HomeFilter-Setup.exe -File "$pwd\bin\HomeFilter-Setup.exe"
