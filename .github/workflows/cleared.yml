@@ -1,0 +1,23 @@
+name: The version Microsoft checked
+# Is version 2.7.0, exactly as it was reported to Microsoft, still flagged: as a download, and once installed?
+on: { push: { branches: [cleared-test] } }
+permissions: { contents: read, statuses: write }
+jobs:
+  download:
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        env: { REPORT: '${{ github.token }}' }
+        run: tests\windows\download.ps1 -Url https://raw.githubusercontent.com/${{ github.repository }}/main/HomeFilter-Setup.exe -File "$pwd\bin\checked-by-microsoft.exe"
+  installed:
+    strategy: { fail-fast: false, matrix: { os: [windows-11-arm, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        env: { REPORT: '${{ github.token }}' }
+        run: tests\windows\installed.ps1 -File "$pwd\bin\checked-by-microsoft.exe" -Name checked
