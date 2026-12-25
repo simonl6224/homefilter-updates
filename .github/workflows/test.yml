@@ -5,7 +5,7 @@ concurrency: { group: "test-${{ github.sha }}", cancel-in-progress: true }   # a
 permissions: { contents: read, statuses: write }
 jobs:
   windows:
-    strategy: { fail-fast: false, matrix: { include: [ { os: windows-11-arm, how: fresh }, { os: windows-11-arm, how: update }, { os: windows-latest, how: fresh } ] } }   # a real Windows 11, and one with a common Intel/AMD processor
+    strategy: { fail-fast: false, matrix: { include: [ { os: windows-11-arm, how: fresh }, { os: windows-11-arm, how: update }, { os: windows-latest, how: fresh }, { os: windows-11-arm, how: update, only: -FunctionsOnly }, { os: windows-latest, how: fresh, only: -FunctionsOnly } ] } }   # a real Windows 11, and one with a common Intel/AMD processor
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     steps:
@@ -17,7 +17,7 @@ jobs:
           $ErrorActionPreference = 'Continue'
           # in its own process with a time limit, so a test that gets stuck still shows how far it came
           mkdir out | Out-Null
-          $p = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File tests\windows\run.ps1 -Programs `"$pwd\bin`" -How ${{ matrix.how }}" -RedirectStandardOutput out\log.txt -RedirectStandardError out\err.txt -PassThru -NoNewWindow
+          $p = Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File tests\windows\run.ps1 -Programs `"$pwd\bin`" -How ${{ matrix.how }} ${{ matrix.only }}" -RedirectStandardOutput out\log.txt -RedirectStandardError out\err.txt -PassThru -NoNewWindow
           $null = $p.Handle
           $done = $p.WaitForExit(12 * 60 * 1000)
           # whatever state the test left behind: note it, then give this computer its normal network back, or GitHub never hears the result

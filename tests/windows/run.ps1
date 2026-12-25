@@ -2,7 +2,7 @@
 # that it repairs itself, and that uninstalling leaves nothing behind. ONLY for a throw-away Windows computer.
 # -How update: starts from version 2.4.2, with Windows Security as it normally is.
 # -How fresh:  starts from nothing, with Windows Security at its strictest. (2.4.2 itself is flagged at that level.)
-param([Parameter(Mandatory)][string]$Programs, [ValidateSet('update', 'fresh')][string]$How = 'fresh')
+param([Parameter(Mandatory)][string]$Programs, [ValidateSet('update', 'fresh')][string]$How = 'fresh', [switch]$FunctionsOnly)
 $ErrorActionPreference = 'Continue'
 $setup = "$Programs\HomeFilter-Setup.exe"; $broken = "$Programs\broken.exe"; $before = "$Programs\before.exe"
 $dir = "$env:ProgramFiles\HomeFilter"; $exe = "$dir\HomeFilter.exe"; $data = "$env:ProgramData\HomeFilter"
@@ -62,6 +62,10 @@ $original = @(Net-Settings)
 Get-CimInstance Win32_OperatingSystem | ForEach-Object { Write-Host "$($_.Caption) $($_.Version)" }
 
 Section 'Windows Security'
+# A new version is unknown to Windows Security until Microsoft has checked it, and then the scanner stops it halfway. To see
+# before that whether HomeFilter itself works, -FunctionsOnly leaves GitHub's computer as it comes (its disk is not scanned).
+# That run says nothing about Windows Security: no version is released before the normal run and the download pass too.
+if (-not $FunctionsOnly) {
 # these test computers come with the whole disk excluded from scanning (and on some, the scanner off): undo that
 foreach ($p in @((Get-MpPreference).ExclusionPath)) { if ($p) { Remove-MpPreference -ExclusionPath $p } }
 # except GitHub's own program that runs this test: with the scanner on it gets removed, and the test loses its connection
@@ -77,11 +81,12 @@ if ($How -eq 'fresh') { Set-MpPreference -CloudBlockLevel HighPlus -CloudExtende
 $null = Wait-For { $s = Get-MpComputerStatus; $s.RealTimeProtectionEnabled -and $s.BehaviorMonitorEnabled } 60
 $s = Get-MpComputerStatus
 Check 'the virus scanner is on' ($s.RealTimeProtectionEnabled -and $s.BehaviorMonitorEnabled)
+}
 function Flagged { @(Get-MpThreatDetection -ErrorAction SilentlyContinue | Where-Object { "$($_.Resources) $($_.ProcessName)" -match 'HomeFilter(Guard|-Setup)?\.exe|\\(Program Files|ProgramData)\\HomeFilter\\|\\bin\\(broken|before)\.exe' })
 }
 function Other-Hits { @(Get-MpThreatDetection -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Resources) by $($_.ProcessName)" }) }
 function Scan($path) { $m = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"; & $m -Scan -ScanType 3 -File $path -DisableRemediation | Out-Host; $LASTEXITCODE }
-Check 'the setup file is clean' ((Scan $setup) -eq 0)
+if (-not $FunctionsOnly) { Check 'the setup file is clean' ((Scan $setup) -eq 0) }
 
 function First-Setup {
     $cfg = Get-Content "$data\config.json" -Raw | ConvertFrom-Json
@@ -120,7 +125,9 @@ Check 'the address comes back by itself' ($null -ne $t) "after $t s"
 $page = & curl.exe -s --max-time 20 --ssl-no-revoke --resolve example.com:443:192.0.2.53 https://example.com/ | Out-String
 Check 'an allowed website is passed on, with its own certificate' ($page -like '*Example Domain*') $page.Substring(0, [math]::Min(80, $page.Length))
 $page = & curl.exe -s --max-time 20 --resolve example.com:80:192.0.2.53 http://example.com/ | Out-String
-Check 'also without https' ($page -like '*Example Domain*') $page.Substring(0, [math]::Min(80, $page.Length))
+# (when Windows' own web service has port 80, the block page stays for up to a minute, and opens the website after that)
+$owner = @(Get-NetTCPConnection -LocalPort 80 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { "$($_.LocalAddress) $((Get-Process -Id $_.OwningProcess).Name)" }) -join ', '
+Check 'also without https' ($page -like '*Example Domain*' -or $owner -like '*System*') "port 80: $owner; $($page.Substring(0, [math]::Min(80, $page.Length)))"
 $token = (Post '/api/login' @{ password = $password }).token
 
 function Not-Flagged($when) { $f = Flagged; Check "Windows Security has nothing against it ($when)" ($f.Count -eq 0) ($f | ForEach-Object { "$((Get-MpThreat | Where-Object ThreatID -eq $_.ThreatID).ThreatName) $($_.Resources)" }) }
@@ -286,12 +293,14 @@ Start-Sleep 20
 $found = Flagged
 Check 'HomeFilter was never flagged' ($found.Count -eq 0) ($found | ForEach-Object { "$($_.ThreatID) $($_.Resources)" })
 
+if (-not $FunctionsOnly) {
 # last, because cleaning this up can take the scanner minutes and slow everything else down
 # the harmless standard file that every scanner has to notice
 $eicar = "$env:TEMP\eicar.com"
 $t = Wait-For { try { [IO.File]::WriteAllText($eicar, ('X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*')) } catch { }; Start-Sleep 5
     @(Get-MpThreatDetection | Where-Object { "$($_.Resources)" -like '*eicar*' }).Count -gt 0 } 90
 Check 'the scanner was really working: it notices a test file' ($null -ne $t) "after $t s"
+}
 
 Write-Host "`n$($script:count - $script:bad) of $($script:count) passed"
 if ($env:GITHUB_STEP_SUMMARY) { $lines -join "`n`n" | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8 }
