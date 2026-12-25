@@ -20,11 +20,13 @@ function Ask($page, $method, $params) {
     $ws.SendAsync((New-Object ArraySegment[byte] (, $bytes)), 'Text', $true, $none).Wait()
     $buf = New-Object byte[] 262144; $text = ''
     do { $r = $ws.ReceiveAsync((New-Object ArraySegment[byte] (, $buf)), $none).Result; $text += [Text.Encoding]::UTF8.GetString($buf, 0, $r.Count) } while (-not $r.EndOfMessage)
-    $ws.Dispose(); $text | ConvertFrom-Json
+    $ws.Dispose(); $a = $text | ConvertFrom-Json
+    if ($a.error -or $a.result.exceptionDetails) { Write-Host "      remote control: $($text.Substring(0, [math]::Min(400, $text.Length)))" }
+    $a
 }
 function Run-In($page, $js) { (Ask $page 'Runtime.evaluate' @{ expression = $js; awaitPromise = $true; returnByValue = $true }).result.result.value }
 function Allow([bool]$on) {
-    $p = Pages | Where-Object url -like 'chrome://extensions*' | Select-Object -First 1
+    $p = Invoke-RestMethod 'http://127.0.0.1:9333/json/new?chrome://extensions' -Method Put; Start-Sleep 3      # (a program can't open this page with its address alone)
     Run-In $p "new Promise(r => chrome.developerPrivate.updateExtensionConfiguration({ extensionId: '$id', incognitoAccess: $("$on".ToLower()) }, () => chrome.developerPrivate.getExtensionInfo('$id', i => r(JSON.stringify(i.incognitoAccess)))))"
 }
 $script:n = 0
@@ -49,8 +51,8 @@ New-Item -ItemType Junction -Path $std -Target $profiles | Out-Null
 
 function Rule { $k = Get-Item 'HKCU:\Software\Policies\Google\Chrome\IncognitoModeUrlBlocklist' -ErrorAction SilentlyContinue; if ($k) { ($k.GetValueNames() | ForEach-Object { $k.GetValue($_) }) -join ' ' } else { '' } }
 # somebody else who used this computer and isn't signed in now, with the rule still in their settings
-& net.exe user other 'Test-1-password!' /add | Out-Null
-$cred = New-Object Management.Automation.PSCredential 'other', (ConvertTo-SecureString 'Test-1-password!' -AsPlainText -Force)
+& net.exe user other 'Test-1-pass!' /add | Out-Null
+$cred = New-Object Management.Automation.PSCredential 'other', (ConvertTo-SecureString 'Test-1-pass!' -AsPlainText -Force)
 Start-Process cmd.exe -ArgumentList '/c exit' -Credential $cred -LoadUserProfile -WorkingDirectory 'C:\Windows' -Wait; Start-Sleep 5
 $other = 'C:\Users\other\NTUSER.DAT'; $otherKey = 'HKU\other\Software\Policies\Google\Chrome\IncognitoModeUrlBlocklist'
 & reg.exe load HKU\other $other; & reg.exe add $otherKey /v 1 /d '*' /f; [gc]::Collect(); & reg.exe unload HKU\other
@@ -60,7 +62,7 @@ Check 'installed' ($p.ExitCode -eq 0)
 $token = (Post '/api/setup' @{ token = (Get-Content "$data\config.json" -Raw | ConvertFrom-Json).setupToken; password = 'test-password-1'; blocked = @('social') }).token
 Post '/api/admin/browsers' @{ chromeId = $id; edgeId = ''; blockPrivateWindows = $false } $token | Out-Null
 Start-Sleep 3
-Start-Process $chrome -ArgumentList "--user-data-dir=$profiles --remote-debugging-port=9333 --no-first-run --no-default-browser-check chrome://extensions"
+Start-Process $chrome -ArgumentList "--user-data-dir=$profiles --remote-debugging-port=9333 --no-first-run --no-default-browser-check about:blank"
 $t = Wait-For { $s = (Browsers).seen.chrome; $null -ne $s -and $s -lt 60 } 200
 Check 'the picture filter came from the store and answers' ($null -ne $t) "after $t s"
 Wait-For { (Browsers).incognito.Count -gt 0 } 40 | Out-Null      # Chrome writes a new profile's files after a few seconds
