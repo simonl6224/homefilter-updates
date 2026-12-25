@@ -41,7 +41,18 @@ Look 'the start'
 '--- names'; $s = (Get-Process -Id $PID).SessionId
 foreach ($d in '\BaseNamedObjects', "\Sessions\$s\BaseNamedObjects") { [N]::List($d) | Where-Object { $_ -match 'olicy|userenv|GP' } | ForEach-Object { "$d  $_" } }
 Start-Sleep 5
-Change; [N]::RefreshPolicyEx($true, 1); Start-Sleep 3; Look 'refresh of the computer'
-Change; [N]::Signal('Global\userenv: Machine Group Policy has been applied'); Look 'the signal for the computer'
-Change; [N]::Signal('Global\userenv: Machine Group Policy has been applied'); Look 'the signal for the computer, again'
-Change; [N]::Signal('userenv: User Group Policy has been applied'); [N]::Signal('Global\userenv: User Group Policy has been applied'); Look 'the signal for the user'
+# a real change in the computer's own (local) policy: one number of HomeFilter's own
+function Marker([int]$n) {
+    $dir = "$env:SystemRoot\System32\GroupPolicy"; New-Item -ItemType Directory "$dir\Machine" -Force | Out-Null
+    $m = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter $m, ([Text.Encoding]::Unicode)
+    $w.Write([uint32]0x67655250); $w.Write([uint32]1); $u = [Text.Encoding]::Unicode
+    $w.Write($u.GetBytes("[SOFTWARE\Policies\HomeFilter`0;Changed`0;")); $w.Write([uint32]4); $w.Write($u.GetBytes(';')); $w.Write([uint32]4); $w.Write($u.GetBytes(';')); $w.Write([uint32]$n); $w.Write($u.GetBytes(']'))
+    [IO.File]::WriteAllBytes("$dir\Machine\Registry.pol", $m.ToArray())
+    [IO.File]::WriteAllText("$dir\gpt.ini", "[General]`r`ngPCMachineExtensionNames=[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{D02B1F72-3407-48AE-BA88-E8213C6761F1}]`r`nVersion=$n`r`n")
+}
+"was there before: $(Get-ChildItem "$env:SystemRoot\System32\GroupPolicy" -Recurse -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })"
+foreach ($n in 1..3) {
+    Change; Marker $n; $sw = [Diagnostics.Stopwatch]::StartNew(); [N]::RefreshPolicyEx($true, $(if ($n -eq 3) { 0 } else { 1 })) | Out-Null
+    foreach ($i in 1..5) { $k = Knows; if ($k -like "*try$script:v.example*") { break }; Start-Sleep 1 }
+    "$(if ($k -like "*try$script:v.example*") { 'FOLLOWS' } else { 'not yet' }) within $([math]::Round($sw.Elapsed.TotalSeconds)) s after a policy change ($n): $k ; Windows applied: $((Get-ItemProperty 'HKLM:\SOFTWARE\Policies\HomeFilter' -ErrorAction SilentlyContinue).Changed)"
+}
