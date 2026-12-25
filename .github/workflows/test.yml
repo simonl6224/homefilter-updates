@@ -84,3 +84,11 @@ jobs:
       - name: Chrome gets the picture filter from the store by itself
         shell: powershell
         run: tests\windows\chrome.ps1 -Programs "$pwd\bin"
+  incognito:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: No websites in incognito until the picture filter is allowed there
+        shell: powershell
+        run: tests\windows\incognito.ps1 -Programs "$pwd\bin"
