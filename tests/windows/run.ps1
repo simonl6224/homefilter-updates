@@ -31,8 +31,9 @@ function Find([string]$name) {
     try { @([System.Net.Dns]::GetHostAddresses($name) | ForEach-Object { $_.ToString() }) } catch { @() }
 }
 $script:n = 0
-function Online { $script:n++; $a = Find 'example.com'; $a.Count -gt 0 -and $a -notcontains '127.53.80.1' -and $a -notcontains '127.0.0.1' }
-function Blocks($site = 'bet365.com') { $a = Find $site; $a.Count -gt 0 -and @($a | Where-Object { $_ -ne '127.53.80.1' }).Count -eq 0 }
+$blockPage = '192.0.2.53', '127.53.80.1'    # the block page's own address, and the one it uses without it
+function Online { $script:n++; $a = Find 'example.com'; $a.Count -gt 0 -and -not (Compare-Object $a $blockPage -IncludeEqual -ExcludeDifferent) -and $a -notcontains '127.0.0.1' }
+function Blocks($site = 'bet365.com') { $a = Find $site; $a.Count -gt 0 -and @($a | Where-Object { $_ -notin $blockPage }).Count -eq 0 }
 function Filtering { (Find 'check.homefilter.test') -contains '127.0.0.1' }
 function Wait-For([scriptblock]$what, [int]$seconds) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -105,6 +106,21 @@ Check 'the rules work' ((Blocks 'mysite.org') -and (Blocks 'facebook.com'))
 Check 'the old guard script is gone' (-not (Get-ScheduledTask -TaskName 'HomeFilter Guard' -ErrorAction SilentlyContinue))
 Check 'harmful websites are blocked' (Blocks)
 Check 'normal websites open' (Online)
+function Own-Address { @(Get-NetIPAddress -IPAddress 192.0.2.53 -ErrorAction SilentlyContinue).Count -eq 1 -and (Find 'bet365.com') -contains '192.0.2.53' }
+$t = Wait-For { Own-Address } 60
+Check 'the block page has its own address' ($null -ne $t) "after $t s"
+function Page-Answers($a, $port) { $c = New-Object Net.Sockets.TcpClient; try { $c.ConnectAsync($a, $port).Wait(4000) -and $c.Connected } catch { $false } finally { $c.Close() } }
+Check 'the block page answers there' ((Page-Answers 192.0.2.53 443) -and (Page-Answers 192.0.2.53 80))
+$page = & curl.exe -s -k --max-time 10 --ssl-no-revoke -H 'Accept: text/html' -o NUL -w '%{http_code}' https://bet365.com/
+Check 'a blocked website shows the block page' ($page -eq '403') $page
+Remove-NetIPAddress -IPAddress 192.0.2.53 -Confirm:$false -ErrorAction SilentlyContinue
+$t = Wait-For { Own-Address } 90
+Check 'the address comes back by itself' ($null -ne $t) "after $t s"
+# Chrome remembers the block page's address for a minute: an allowed website that still arrives there has to open all the same
+$page = & curl.exe -s --max-time 20 --ssl-no-revoke --resolve example.com:443:192.0.2.53 https://example.com/ | Out-String
+Check 'an allowed website is passed on, with its own certificate' ($page -like '*Example Domain*') $page.Substring(0, [math]::Min(80, $page.Length))
+$page = & curl.exe -s --max-time 20 --resolve example.com:80:192.0.2.53 http://example.com/ | Out-String
+Check 'also without https' ($page -like '*Example Domain*') $page.Substring(0, [math]::Min(80, $page.Length))
 $token = (Post '/api/login' @{ password = $password }).token
 
 function Not-Flagged($when) { $f = Flagged; Check "Windows Security has nothing against it ($when)" ($f.Count -eq 0) ($f | ForEach-Object { "$((Get-MpThreat | Where-Object ThreatID -eq $_.ThreatID).ThreatName) $($_.Resources)" }) }
@@ -261,6 +277,7 @@ $now = @(Net-Settings | Where-Object { $_ -notlike '* 9.9.9.9' })
 Check 'the internet settings are as before, without HomeFilter in them' (($now -join '|') -eq ($original -join '|')) "before: $original  now: $now"
 Check 'no browser rules are left' (-not (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Google\Chrome' -ErrorAction SilentlyContinue).DnsOverHttpsMode)
 Check 'no extension stays forced in a browser' (@(@(List 'Google\Chrome\ExtensionInstallForcelist') + @(List 'Microsoft\Edge\ExtensionInstallForcelist') + @(List 'Microsoft\Edge\URLBlocklist') | Where-Object { $_ }).Count -eq 0)
+Check 'the address of the block page is gone' (-not (Get-NetIPAddress -IPAddress 192.0.2.53 -ErrorAction SilentlyContinue))
 Check 'no certificate is left' (@(Get-ChildItem Cert:\LocalMachine\Root | Where-Object Subject -like '*HomeFilter*').Count -eq 0)
 Check 'no copy of the settings is left in Windows' (-not (Test-Path 'HKLM:\SOFTWARE\HomeFilter'))
 

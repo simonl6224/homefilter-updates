@@ -32,7 +32,7 @@ Check 'the internet stays on during the update' ($gap -le 4) "$gap lookups faile
 for ($i = 0; $i -lt 90; $i++) { $s = Get-Content "$data\update-state.json" -Raw | ConvertFrom-Json; if (-not $s.trying) { break }; Start-Sleep 1 }
 Check 'HomeFilter knows that it worked' (-not $s.trying -and -not $s.failed) ($s | ConvertTo-Json -Compress)
 $token = SignIn
-Check 'password and rules are kept, and it filters' ($token -and (Filters) -and (Resolve-DnsName mysite.org -Type A -DnsOnly).IPAddress -contains '127.53.80.1')
+Check 'password and rules are kept, and it filters' ($token -and (Filters) -and @((Resolve-DnsName mysite.org -Type A -DnsOnly).IPAddress | Where-Object { $_ -in '192.0.2.53', '127.53.80.1' }).Count)
 
 Offer 'update-broken.exe' '9.9.9'
 Post '/api/admin/update' @{ check = $true; install = $true } $token | Out-Null
