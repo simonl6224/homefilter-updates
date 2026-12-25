@@ -8,4 +8,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - shell: powershell
-        run: tests\windows\exp.ps1
+        run: tests\windows\incognito.ps1 -Programs "$pwd\bin"

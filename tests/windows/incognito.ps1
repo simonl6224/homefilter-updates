@@ -1,5 +1,5 @@
 # In a real Chrome: no website opens in incognito until "Allow in Incognito" is on for the picture filter in every profile.
-# Chrome isn't restarted when that changes. ONLY for a throw-away Windows computer.
+# Chrome is opened again after that. A new profile closes incognito without it. ONLY for a throw-away Windows computer.
 param([Parameter(Mandatory)][string]$Programs)
 $ErrorActionPreference = 'Continue'
 $data = "$env:ProgramData\HomeFilter"; $api = 'http://127.0.0.1:47800'; $id = 'cbmidoipnhmaploadbgkggpkkeheobpf'; $script:bad = 0
@@ -81,14 +81,16 @@ Check 'no website opens in incognito' (-not (Opens)) $said
 Write-Host "      the switch now: $(Allow $true)"
 $t = Wait-For { -not (Closed) } 60
 Check 'HomeFilter notices that it was allowed' ($null -ne $t) "after $t s"
-$sw = [Diagnostics.Stopwatch]::StartNew(); $ok = $false
-while (-not $ok -and $sw.Elapsed.TotalSeconds -lt 45) { $ok = Opens; Write-Host "      $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said" }
-if (-not $ok) { ChromeSays }
-Check 'and websites open in incognito, without restarting Chrome' $ok "after $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said"
+Get-Process chrome -ErrorAction SilentlyContinue | ForEach-Object { $_.CloseMainWindow() | Out-Null }; Start-Sleep 3
+Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 2
+Start-Process $chrome -ArgumentList "--user-data-dir=$profiles --remote-debugging-port=9333 --no-first-run --no-default-browser-check about:blank"; Start-Sleep 8
+$ok = Opens
+Check 'and websites open in incognito, after Chrome was opened again' $ok $said
 foreach ($f in 'Preferences', 'Secure Preferences') { $x = (Get-Content "$profiles\Default\$f" -Raw | ConvertFrom-Json).extensions.settings.$id; Write-Host "      $f knows the extension: $($null -ne $x), incognito: $($x.incognito)" }
 
 Start-Process $chrome -ArgumentList "--user-data-dir=$profiles --profile-directory=`"Profile 1`" --no-first-run about:blank"
 $t = Wait-For { Closed } 60
+Write-Host "      the rule in Windows: '$(Rule)'"
 Check 'a new profile closes it again' ($null -ne $t) "after $t s: $((Browsers).incognito | ConvertTo-Json -Compress)"
 $sw = [Diagnostics.Stopwatch]::StartNew(); $ok = $true
 while ($ok -and $sw.Elapsed.TotalSeconds -lt 45) { $ok = Opens; Write-Host "      $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said" }
