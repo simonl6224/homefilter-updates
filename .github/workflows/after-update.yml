@@ -1,0 +1,16 @@
+name: After an update
+on: { push: { branches: [after-update] } }
+permissions: { contents: read }
+jobs:
+  after-update:
+    strategy: { fail-fast: false, matrix: { os: [windows-latest, windows-11-arm] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update an installed 3.0.0 from the public page, and see what the app says
+        shell: powershell
+        run: |
+          Invoke-WebRequest https://raw.githubusercontent.com/simonl6224/homefilter-updates/331340d/HomeFilter-Setup.exe -OutFile $env:TEMP\hf-300.exe -UseBasicParsing
+          (Get-FileHash $env:TEMP\hf-300.exe).Hash
+          .\after-update.ps1 -From $env:TEMP\hf-300.exe
