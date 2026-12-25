@@ -29,6 +29,12 @@ function Allow([bool]$on) {
     $p = Invoke-RestMethod 'http://127.0.0.1:9333/json/new?chrome://extensions' -Method Put; Start-Sleep 3      # (a program can't open this page with its address alone)
     Run-In $p "new Promise(r => chrome.developerPrivate.updateExtensionConfiguration({ extensionId: '$id', incognitoAccess: $("$on".ToLower()) }, () => chrome.developerPrivate.getExtensionInfo('$id', i => r(JSON.stringify(i.incognitoAccess)))))"
 }
+# the rule as Chrome itself knows it
+function ChromeSays {
+    $p = Invoke-RestMethod 'http://127.0.0.1:9333/json/new?chrome://policy' -Method Put; Start-Sleep 3
+    Write-Host "      Chrome says: $(Run-In $p '(() => { const o = [], f = (r) => r.querySelectorAll("*").forEach((e) => { if (e.shadowRoot) f(e.shadowRoot); if (e.classList && e.classList.contains("policy") && e.classList.contains("row") && /Incog/.test(e.textContent)) o.push(e.textContent.replace(/\s+/g, " ").trim()); }); f(document); return o.join(" ; "); })()')"
+    Write-Host "      the rule in Windows: '$(Rule)'"
+}
 $script:n = 0
 # opens a website in incognito, and tells whether it really appeared
 function Opens {
@@ -76,7 +82,8 @@ Write-Host "      the switch now: $(Allow $true)"
 $t = Wait-For { -not (Closed) } 60
 Check 'HomeFilter notices that it was allowed' ($null -ne $t) "after $t s"
 $sw = [Diagnostics.Stopwatch]::StartNew(); $ok = $false
-while (-not $ok -and $sw.Elapsed.TotalSeconds -lt 150) { $ok = Opens; Write-Host "      $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said" }
+while (-not $ok -and $sw.Elapsed.TotalSeconds -lt 45) { $ok = Opens; Write-Host "      $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said" }
+if (-not $ok) { ChromeSays }
 Check 'and websites open in incognito, without restarting Chrome' $ok "after $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said"
 foreach ($f in 'Preferences', 'Secure Preferences') { $x = (Get-Content "$profiles\Default\$f" -Raw | ConvertFrom-Json).extensions.settings.$id; Write-Host "      $f knows the extension: $($null -ne $x), incognito: $($x.incognito)" }
 
@@ -84,7 +91,8 @@ Start-Process $chrome -ArgumentList "--user-data-dir=$profiles --profile-directo
 $t = Wait-For { Closed } 60
 Check 'a new profile closes it again' ($null -ne $t) "after $t s: $((Browsers).incognito | ConvertTo-Json -Compress)"
 $sw = [Diagnostics.Stopwatch]::StartNew(); $ok = $true
-while ($ok -and $sw.Elapsed.TotalSeconds -lt 150) { $ok = Opens; Write-Host "      $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said" }
+while ($ok -and $sw.Elapsed.TotalSeconds -lt 45) { $ok = Opens; Write-Host "      $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said" }
+if ($ok) { ChromeSays }
 Check 'in the first profile too' (-not $ok) "after $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said"
 Get-WinEvent -LogName 'Microsoft-Windows-GroupPolicy/Operational' -MaxEvents 60 -ErrorAction SilentlyContinue | Where-Object Id -in 4004, 4005, 4006, 4007, 8004, 8005, 8006, 8007 | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.Id) $($_.Message.Split([char]10)[0])" }
 
