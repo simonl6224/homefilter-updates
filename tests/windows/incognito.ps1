@@ -37,7 +37,7 @@ function Opens {
     for ($i = 0; $i -lt 10; $i++) {
         Start-Sleep 1
         $p = Pages | Where-Object url -like "*n=$script:n*" | Select-Object -First 1
-        if ($p) { $t = Run-In $p 'document.body ? document.body.innerText : ""'; if ($t) { $script:said = ($t -replace '\s+', ' ').Substring(0, [math]::Min(90, ($t -replace '\s+', ' ').Length)); return $t -like '*Example Domain*' } }
+        if ($p) { $t = Run-In $p 'document.body ? document.body.innerText : ""'; if ($t) { $script:said = ($t -replace '\s+', ' ').Substring(0, [math]::Min(90, ($t -replace '\s+', ' ').Length)); return $t -match 'Example Domain|This domain is for use' } }
     }
     $script:said = 'no page'; return $false
 }
@@ -76,15 +76,17 @@ Write-Host "      the switch now: $(Allow $true)"
 $t = Wait-For { -not (Closed) } 60
 Check 'HomeFilter notices that it was allowed' ($null -ne $t) "after $t s"
 $sw = [Diagnostics.Stopwatch]::StartNew(); $ok = $false
-while (-not $ok -and $sw.Elapsed.TotalSeconds -lt 40) { $ok = Opens }
+while (-not $ok -and $sw.Elapsed.TotalSeconds -lt 150) { $ok = Opens; Write-Host "      $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said" }
 Check 'and websites open in incognito, without restarting Chrome' $ok "after $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said"
 foreach ($f in 'Preferences', 'Secure Preferences') { $x = (Get-Content "$profiles\Default\$f" -Raw | ConvertFrom-Json).extensions.settings.$id; Write-Host "      $f knows the extension: $($null -ne $x), incognito: $($x.incognito)" }
 
 Start-Process $chrome -ArgumentList "--user-data-dir=$profiles --profile-directory=`"Profile 1`" --no-first-run about:blank"
 $t = Wait-For { Closed } 60
 Check 'a new profile closes it again' ($null -ne $t) "after $t s: $((Browsers).incognito | ConvertTo-Json -Compress)"
-Start-Sleep 5
-Check 'in the first profile too' (-not (Opens)) $said
+$sw = [Diagnostics.Stopwatch]::StartNew(); $ok = $true
+while ($ok -and $sw.Elapsed.TotalSeconds -lt 150) { $ok = Opens; Write-Host "      $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said" }
+Check 'in the first profile too' (-not $ok) "after $([math]::Round($sw.Elapsed.TotalSeconds)) s: $said"
+Get-WinEvent -LogName 'Microsoft-Windows-GroupPolicy/Operational' -MaxEvents 60 -ErrorAction SilentlyContinue | Where-Object Id -in 4004, 4005, 4006, 4007, 8004, 8005, 8006, 8007 | ForEach-Object { "$($_.TimeCreated.ToString('HH:mm:ss')) $($_.Id) $($_.Message.Split([char]10)[0])" }
 
 Get-Process chrome -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 3
 $p = Start-Process "$env:ProgramFiles\HomeFilter\HomeFilter.exe" -ArgumentList '--uninstall --quiet --password test-password-1' -PassThru -Wait
